@@ -8,9 +8,9 @@
  */
 (function () {
   'use strict';
-  // Адрес сервера заявок (https://<ip-через-дефисы>.sslip.io) вписать при публикации. Хранится здесь, а не у клиентов:
+  // Адрес сервера заявок (бот: команда /leads). Хранится здесь, а не у клиентов:
   // если сервер переедет, меняем одну строку, а не сайты всех клиентов.
-  var SERVER = '';
+  var SERVER = 'https://201-79-80-99.sslip.io';
 
   var script = document.currentScript || document.querySelector('script[data-site],script[src*="widget.js?"]');
   if (!script || window.__hbWidget) return;

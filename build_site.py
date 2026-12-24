@@ -2,6 +2,8 @@
 
 Запускается GitHub Actions раз в день. Берёт АКТИВНЫЕ товары из Etsy API, для новых делает пины.
 Нужны секреты: ETSY_KEYSTRING, ETSY_SHARED_SECRET, ETSY_REFRESH_TOKEN.
+Etsy при каждом входе выдаёт новый ключ продления (живёт ~90 дней). Если задана переменная NEW_REFRESH_FILE,
+он пишется в этот временный файл, а workflow кладёт его в секрет ETSY_REFRESH_TOKEN. В журнал ключ не выводится.
 """
 import html, io, json, os, re, sys, textwrap, urllib.error, urllib.parse, urllib.request
 from datetime import datetime, timezone
@@ -19,13 +21,29 @@ PINS_PER_LISTING = 3
 URL_RE = re.compile(r"https?://\S+")  # картинки карточки №1, 2, 4 → разные пины на один товар
 
 
+def save_refresh(new):
+    path = os.environ.get("NEW_REFRESH_FILE")
+    if not path or not new or new == REFRESH:
+        return
+    with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+        f.write(new)
+
+
 def post_token():
     data = urllib.parse.urlencode({"grant_type": "refresh_token", "client_id": KEY, "refresh_token": REFRESH}).encode()
     try:
         with urllib.request.urlopen(urllib.request.Request(f"{API}/public/oauth/token", data=data, headers={"x-api-key": f"{KEY}:{SECRET}", **UA})) as r:
-            return json.load(r)["access_token"]
+            tok = json.load(r)
     except urllib.error.HTTPError as e:
-        sys.exit(f"Etsy token error {e.code}: {e.read()[:300]!r}")
+        body = e.read()[:300]
+        hint = ""
+        if b"invalid_grant" in body:
+            hint = "\nКлюч продления больше не действует: войди заново (etsy.py login) и обнови секрет ETSY_REFRESH_TOKEN."
+        elif b"API key not found or not active" in body:
+            hint = "\nКлюч приложения не принят: проверь, не заблокирован ли аккаунт Etsy (например, из-за неоплаченного счёта)."
+        sys.exit(f"Etsy token error {e.code}: {body!r}{hint}")
+    save_refresh(tok.get("refresh_token"))
+    return tok["access_token"]
 
 
 TOKEN = post_token()

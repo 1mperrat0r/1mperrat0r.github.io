@@ -19,8 +19,23 @@ jobs:
           ETSY_KEYSTRING: ${{ secrets.ETSY_KEYSTRING }}
           ETSY_SHARED_SECRET: ${{ secrets.ETSY_SHARED_SECRET }}
           ETSY_REFRESH_TOKEN: ${{ secrets.ETSY_REFRESH_TOKEN }}
+          NEW_REFRESH_FILE: ${{ runner.temp }}/etsy_refresh
       - run: |
           git config user.name "hustlersbag-bot"
           git config user.email "actions@users.noreply.github.com"
           git add -A
           git diff --cached --quiet || (git commit -m "Daily pins update" && git push)
+      # Нужен секрет SECRETS_PAT: fine-grained токен GitHub только для этого репозитория, право Secrets: Read and write.
+      - name: Save new Etsy refresh token
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.SECRETS_PAT }}
+          NEW_REFRESH_FILE: ${{ runner.temp }}/etsy_refresh
+        run: |
+          [ -s "$NEW_REFRESH_FILE" ] || exit 0
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::Новый ключ продления Etsy не сохранён: нет секрета SECRETS_PAT"
+            exit 0
+          fi
+          gh secret set ETSY_REFRESH_TOKEN --repo "$GITHUB_REPOSITORY" < "$NEW_REFRESH_FILE"
+          rm -f "$NEW_REFRESH_FILE"
